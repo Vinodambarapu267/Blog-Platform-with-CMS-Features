@@ -1,4 +1,4 @@
-# AureaCMS — Blog Platform with CMS Features
+# MallvinTech CMS — Blog Platform with CMS Features
 
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
@@ -49,7 +49,6 @@ Blog-Platform-with-CMS-Features/
 - [Error Handling & Status Codes](#error-handling--status-codes)
 - [Troubleshooting](#troubleshooting)
 - [Known Quirks](#known-quirks)
-- [Testing](#testing)
 - [Deployment Notes](#deployment-notes)
 - [Future Enhancements](#future-enhancements)
 - [Contributing](#contributing)
@@ -465,8 +464,8 @@ curl -X POST http://localhost:8089/api/v1/posts \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
   -d '{
-        "title": "Hello, AureaCMS",
-        "slug": "hello-aureacms",
+        "title": "Hello, MallvinTech CMS",
+        "slug": "hello- MallvinTech CMS",
         "content": "First post through the API.",
         "authorId": 1
       }'
