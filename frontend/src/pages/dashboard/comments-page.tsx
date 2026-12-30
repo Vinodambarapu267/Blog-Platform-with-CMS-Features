@@ -25,22 +25,18 @@ export function CommentsPage() {
   const isAdmin = !!user && COMMENT_ADMIN_ROLES.includes(user.role);
   const canAuthor = !!user && POST_AUTHOR_ROLES.includes(user.role);
 
-  const ownPosts = usePosts();
-  const allPosts = useAllPosts();
+  const ownPosts = usePosts({ enabled: canAuthor && !isAdmin });
+  const allPosts = useAllPosts({ enabled: isAdmin });
   const { data: posts, isLoading: postsLoading } = isAdmin ? allPosts : ownPosts;
 
   const [selected, setSelected] = useState<string | null>(null);
   const activeSelection = selected ?? (isAdmin ? ALL_POSTS_VALUE : String(posts?.[0]?.postId ?? -1));
   const viewingAll = isAdmin && activeSelection === ALL_POSTS_VALUE;
 
-  // Rules of Hooks: every hook has to run on every render, so all three queries
-  // are always called — the inactive ones are just disabled via `enabled` and
-  // never fetch. Which result feeds the UI is picked afterwards, not the hook
-  // call itself.
   const postId = Number(activeSelection);
   const allCommentsQuery = useAllComments(viewingAll);
   const postCommentsQuery = useComments(postId, canAuthor && !viewingAll);
-  const myCommentsQuery = useMyComments();
+  const myCommentsQuery = useMyComments(!canAuthor);
   const commentsQuery = !canAuthor ? myCommentsQuery : viewingAll ? allCommentsQuery : postCommentsQuery;
 
   const { data: comments, isLoading, isError, error, refetch } = commentsQuery;

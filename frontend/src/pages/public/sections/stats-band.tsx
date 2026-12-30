@@ -17,12 +17,16 @@ function CountUp({ value, suffix }: { value: number; suffix: string }) {
     if (!inView) return;
     const duration = 1200;
     const start = performance.now();
+    let rafId = 0;
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
       setDisplay(Number((value * progress).toFixed(value % 1 !== 0 ? 1 : 0)));
-      if (progress < 1) requestAnimationFrame(tick);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
   }, [inView, value]);
 
   return (

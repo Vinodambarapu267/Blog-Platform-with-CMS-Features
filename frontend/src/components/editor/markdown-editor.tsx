@@ -4,6 +4,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/overla
 import { Textarea } from "@/components/ui/input";
 import { readingTime } from "@/lib/utils";
 
+const REMARK_PLUGINS = [remarkGfm];
+
 export function MarkdownEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <Tabs defaultValue="write">
@@ -27,7 +29,7 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
       <TabsContent value="preview" className="mt-3">
         <div className="prose prose-invert min-h-[360px] max-w-none rounded-lg border border-white/10 bg-white/[0.02] px-5 py-4 prose-headings:font-display prose-a:text-primary-light">
           {value ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{value}</ReactMarkdown>
           ) : (
             <p className="text-text-muted">Nothing to preview yet.</p>
           )}

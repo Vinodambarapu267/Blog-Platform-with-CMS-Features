@@ -12,28 +12,32 @@ export const postKeys = {
 };
 
 
-export function useAllPosts() {
+export function useAllPosts(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: postKeys.allPosts,
     queryFn: () => postsApi.listAll(),
+    enabled: options?.enabled ?? true,
+    staleTime: 60_000,
   });
 }
 
 
-export function usePosts() {
+export function usePosts(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const currentUser = useCurrentUser();
   const authorId = currentUser.data?.userId;
 
   const postsQuery = useQuery({
     queryKey: postKeys.byAuthor(authorId ?? -1),
     queryFn: () => postsApi.listByAuthor(authorId as number),
-    enabled: Number.isFinite(authorId),
+    enabled: enabled && Number.isFinite(authorId),
+    staleTime: 60_000,
   });
 
   return {
     ...postsQuery,
-    isLoading: currentUser.isLoading || (Number.isFinite(authorId) && postsQuery.isLoading),
-    isError: currentUser.isError || postsQuery.isError,
+    isLoading: enabled && (currentUser.isLoading || (Number.isFinite(authorId) && postsQuery.isLoading)),
+    isError: enabled && (currentUser.isError || postsQuery.isError),
     error: currentUser.error ?? postsQuery.error,
   };
 }

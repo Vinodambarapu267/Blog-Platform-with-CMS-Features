@@ -76,6 +76,17 @@ export const commentsApi = {
         return [];
       }),
 
+  listByAuthor: (authorId: number) =>
+    apiClient
+      .get<ResponseMessage<Comment>>(`/api/v1/comments/author/${authorId}`)
+      .then((r) => {
+        const body = r.data as Partial<ResponseMessage<Comment>> | Comment[];
+        if (Array.isArray(body)) return body;
+        if (Array.isArray(body.list)) return body.list;
+        if (Array.isArray(body.data)) return body.data as unknown as Comment[];
+        return [];
+      }),
+
   update: (id: number, payload: CommentDto) =>
     apiClient
       .put<ResponseMessage<Comment>>(`/api/v1/comments/posts/${id}/comments`, payload)

@@ -4,6 +4,7 @@ import type { ApiError } from "@/types";
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 15000,
   headers: { "Content-Type": "application/json" }
 });
 
@@ -33,8 +34,10 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiError | string>) => {
     const status = error.response?.status;
+    const requestUrl = error.config?.url ?? "";
+    const isAuthEndpoint = requestUrl.includes("/api/v1/auth/login") || requestUrl.includes("/api/v1/auth/token");
 
-    if (status === 401) {
+    if (status === 401 && !isAuthEndpoint) {
       localStorage.removeItem(AUTH_TOKEN_KEY);
       // Let AuthProvider know — it listens for this event to clear user state
       window.dispatchEvent(new Event("auth:logout"));

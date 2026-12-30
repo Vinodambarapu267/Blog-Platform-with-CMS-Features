@@ -33,7 +33,7 @@ const postSchema = z.object({
     .min(3, "At least 3 characters")
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Lowercase letters, numbers, and hyphens only"),
   excerpt: z.string().max(280).optional(),
-  content: z.string().min(20, "Write more content before saving").max(250, "Content is too long, please keep it under 250 characters"),
+  content: z.string().min(20, "Write more content before saving").max(50000, "Content is too long, please keep it under 50,000 characters"),
   status: z.enum(["DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED", "DELETED"]).optional(),
   categoryId: z.number().optional(),
 });

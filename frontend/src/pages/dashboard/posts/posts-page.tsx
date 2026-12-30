@@ -49,9 +49,9 @@ export function PostsPage() {
   // GET /api/v1/posts endpoint the topbar search relies on — otherwise this
   // page (and the global search bar, which always routes here) is permanently
   // empty for every reader, regardless of what they search for.
-  const ownPosts = usePosts();
-  const allPosts = useAllPosts();
-  const { data: posts, isLoading, isError, error, refetch } = canAuthor ?allPosts : ownPosts || allPosts ;
+  const ownPosts = usePosts({ enabled: canAuthor });
+  const allPosts = useAllPosts({ enabled: !canAuthor });
+  const { data: posts, isLoading, isError, error, refetch } = canAuthor ? ownPosts : allPosts;
 
   const filtered = useMemo(() => {
     return (posts ?? []).filter((p) => {

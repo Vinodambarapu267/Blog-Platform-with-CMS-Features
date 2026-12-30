@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -26,6 +26,12 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 // in — that part actually is enforced by the backend — so those two actions
 // are gated client-side with a "sign in" prompt instead of firing a request
 // that's guaranteed to fail.
+const REMARK_PLUGINS = [remarkGfm];
+
+const PostMarkdownBody = memo(function PostMarkdownBody({ content }: { content: string }) {
+  return <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{content}</ReactMarkdown>;
+});
+
 export function PostViewPage() {
   const params = useParams();
   const postId = Number(params.id);
@@ -45,10 +51,17 @@ export function PostViewPage() {
   // saved fine, the list did refetch, it was just invisible, which looked
   // identical to "comments aren't updating." Show it back to its own author
   // (with a pending note) while still hiding other people's un-approved ones.
- const visibleComments = (comments ?? []).filter(
-  (c) => c.status === "APPROVED" || (currentUser && c.authorId === currentUser.userId)
-);
-  const approvedComments = (comments ?? []).filter((c) => c.status === "APPROVED");
+  const visibleComments = useMemo(
+    () =>
+      (comments ?? []).filter(
+        (c) => c.status === "APPROVED" || (currentUser && c.authorId === currentUser.userId)
+      ),
+    [comments, currentUser]
+  );
+  const approvedComments = useMemo(
+    () => (comments ?? []).filter((c) => c.status === "APPROVED"),
+    [comments]
+  );
   const isOwner = Boolean(currentUser && post && currentUser.userId === post.authorId);
   const statusMeta = post ? POST_STATUS_META[post.status] : null;
 
@@ -120,7 +133,7 @@ export function PostViewPage() {
               )}
 
               <div className="prose prose-invert mt-6 max-w-none prose-headings:font-display prose-a:text-primary-light">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
+                <PostMarkdownBody content={post.content} />
               </div>
 
               <div className="mt-8 flex items-center gap-3 border-t border-white/10 pt-6">

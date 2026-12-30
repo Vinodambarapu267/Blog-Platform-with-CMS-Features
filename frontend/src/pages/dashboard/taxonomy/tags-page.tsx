@@ -1,5 +1,5 @@
 import { useState } from "react";
-import {  MessageSquare,Plus, X, TrendingUp, TagIcon } from "lucide-react";
+import { Plus, X, TrendingUp, TagIcon } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,14 +61,14 @@ export function TagsPage() {
 
           <TabsContent value="all" className="mt-4">
             {isError ? (
-          <ErrorState message={error instanceof Error ? error.message : "Failed to load comments"} onRetry={() => refetch()} />
+          <ErrorState message={error instanceof Error ? error.message : "Failed to load tags"} onRetry={() => refetch()} />
         ) : isLoading ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)}
           </div>
-        ) : (TagIcon ?? []).length === 0 ? (
+        ) : (tags ?? []).length === 0 ? (
           <EmptyState
-            icon={<MessageSquare className="h-5 w-5" />}
+            icon={<TagIcon className="h-5 w-5" />}
             title="No tags available"
             description="Tags will show up here as readers add them."
           />

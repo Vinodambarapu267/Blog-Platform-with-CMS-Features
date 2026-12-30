@@ -13,6 +13,7 @@ export function useUsers() {
   return useQuery({
     queryKey: userKeys.all,
     queryFn: () => usersApi.list(),
+    staleTime: 60_000,
   });
 }
 
