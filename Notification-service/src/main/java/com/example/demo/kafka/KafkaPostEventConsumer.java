@@ -1,8 +1,11 @@
 package com.example.demo.kafka;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +16,8 @@ import com.example.demo.utility.KafkaEvent;
 
 @Component
 public class KafkaPostEventConsumer {
+	private static final Logger log = LoggerFactory.getLogger(KafkaPostEventConsumer.class);
+	private static final int MAX_EMAIL_CACHE_SIZE = 5000;
 
 	private final EmailService emailService;
 	private final UserFeignClient userFeignClient;
@@ -22,9 +27,15 @@ public class KafkaPostEventConsumer {
 		this.userFeignClient = userFeignClient;
 	}
 
-	private final Map<Long, String> userEmailCache = new ConcurrentHashMap<>();
+	private final Map<Long, String> userEmailCache = Collections.synchronizedMap(
+			new LinkedHashMap<>(256, 0.75f, true) {
+				@Override
+				protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
+					return size() > MAX_EMAIL_CACHE_SIZE;
+				}
+			});
 
-	@KafkaListener(topics = { "user-updated" }, groupId = "notification-user-group")
+	@KafkaListener(topics = { "user-updated" }, groupId = "notification-post-user-cache-group")
 	public void handleUserUpdatedEvent(UserEvent userEvent) {
 		if (userEvent == null || userEvent.getUserId() == null) {
 			return;
@@ -55,12 +66,11 @@ public class KafkaPostEventConsumer {
 					userEmailCache.put(authorId, email);
 				}
 			} catch (Exception ex) {
-			
+				log.warn("Failed to resolve email for authorId={}: {}", authorId, ex.getMessage());
 			}
 		}
 
 		if (email == null || email.isBlank()) {
-
 			return;
 		}
 
