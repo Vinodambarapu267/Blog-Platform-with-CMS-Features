@@ -35,7 +35,7 @@ public class Category implements Serializable {
 	@Column(unique = true)
 	private String categorySlug;
 	private String description;
-	@ManyToOne()
+	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "parent_id")
 	@JsonIgnore
 	private Category parent;

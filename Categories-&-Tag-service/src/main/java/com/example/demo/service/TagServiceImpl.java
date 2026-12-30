@@ -26,11 +26,17 @@ import com.example.demo.repository.TagsRepository;
 @Transactional
 public class TagServiceImpl implements TagService {
 
-	@Autowired
-	private TagsRepository repository;
+	private final TagsRepository repository;
+
+	public TagServiceImpl(TagsRepository repository) {
+		this.repository = repository;
+	}
 
 	@Override
-	@CacheEvict(value = "tags", key = "'all'")
+	@Caching(evict = {
+		@CacheEvict(value = "tags", allEntries = true),
+		@CacheEvict(value = "popularTags", allEntries = true)
+	})
 	public List<TagResponse> resolveTags(List<String> names) {
 
 		// Step 1 — clean the names
@@ -42,26 +48,30 @@ public class TagServiceImpl implements TagService {
 		Map<String, Tag> existingMap = repository.findByTagNameIn(normalized).stream()
 				.collect(Collectors.toMap(Tag::getTagName, Function.identity()));
 
-		// Step 3 — create only the ones that don't exist
-		normalized.stream().filter(name -> !existingMap.containsKey(name)).map(name -> repository.save(new Tag(name)))
-				.forEach(tag -> existingMap.put(tag.getTagName(), tag));
+		// Step 3 — batch-create only the ones that don't exist
+		List<Tag> missingTags = normalized.stream()
+				.filter(name -> !existingMap.containsKey(name))
+				.map(Tag::new)
+				.toList();
+		if (!missingTags.isEmpty()) {
+			repository.saveAll(missingTags).forEach(tag -> existingMap.put(tag.getTagName(), tag));
+		}
 
 		// Step 4 — return all tags
 		return normalized.stream().map(existingMap::get).map(tag -> new TagResponse(tag.getTagId(), tag.getTagName()))
 				.toList();
 	}
 
-	@Cacheable(value = "popularTags", key = "'all'")
+	@Cacheable(value = "popularTags", key = "#pageable.pageNumber + '-' + #pageable.pageSize")
+	@Transactional(readOnly = true)
 	@Override
 	public Page<Tag> findAllPopularTags(Pageable pageable) {
-		Page<Tag> popular = repository.findPopularTags(pageable);
-		return popular;
+		return repository.findPopularTags(pageable);
 	}
 
-	@CacheEvict(value = "tags", key = "#cId")
 	@Caching(evict = {
-		@CacheEvict(value = "tags", key = "'all'"),
-		@CacheEvict(value = "popularTags", key = "'all'")
+		@CacheEvict(value = "tags", allEntries = true),
+		@CacheEvict(value = "popularTags", allEntries = true)
 	})
 	@Override
 	public void deleteTag(Long id) {
@@ -70,6 +80,7 @@ public class TagServiceImpl implements TagService {
 	}
 
 	@Cacheable(value = "tags", key = "'all'")
+	@Transactional(readOnly = true)
 	@Override
 	public List<Tag> findAll() {
 		List<Tag> allTags = repository.findAll();

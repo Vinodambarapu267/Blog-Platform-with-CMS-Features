@@ -1,8 +1,6 @@
 package com.example.demo.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
@@ -10,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.demo.dto.CategoryDto;
 import com.example.demo.entity.Category;
@@ -17,16 +16,18 @@ import com.example.demo.exception.CategoryNotFoundException;
 import com.example.demo.exception.SlugAlreadyExistException;
 import com.example.demo.repository.CategoryRepository;
 
-import jakarta.transaction.Transactional;
-
 @Service
-
 public class CategoryServiceImpl implements CategoryService {
 
-	@Autowired
-	private CategoryRepository categoryRepository;
+	private final CategoryRepository categoryRepository;
+
+	public CategoryServiceImpl(CategoryRepository categoryRepository) {
+		this.categoryRepository = categoryRepository;
+	}
 	
 	@Override
+	@Transactional
+	@CacheEvict(value = "allCategories", allEntries = true)
 	public Category createCategory(CategoryDto dto) {
 		if (categoryRepository.findByCategorySlug(dto.getCategorySlug()).isPresent()) {
 			throw new SlugAlreadyExistException("Slug already exists");
@@ -47,12 +48,12 @@ public class CategoryServiceImpl implements CategoryService {
 		return categoryRepository.save(category);
 	}
 
-	@CachePut(value = "updateCategory", key = "#cId")
 	@Caching(evict = {
 			@CacheEvict(value = "category", key = "#cId"),
-			@CacheEvict(value = "allCategories", key = "'all'")
+			@CacheEvict(value = "allCategories", allEntries = true)
 	})
 	@Override
+	@Transactional
 	public Category updateCategories(Long cId, CategoryDto category) {
 		Category existedCategory = categoryRepository.findById(cId)
 				.orElseThrow(() -> new CategoryNotFoundException("Category not found exception"));
@@ -72,10 +73,10 @@ public class CategoryServiceImpl implements CategoryService {
 	}
 
 	@Override
-	@CacheEvict(value = "deleteCategory", key = "#cId")
+	@Transactional
 	@Caching(evict = {
 			@CacheEvict(value = "category", key = "#cId"),
-			@CacheEvict(value = "allCategories", key = "'all'")
+			@CacheEvict(value = "allCategories", allEntries = true)
 	})
 	public void deleteCatory(Long cId) {
 		Category category = categoryRepository.findById(cId)
@@ -85,17 +86,17 @@ public class CategoryServiceImpl implements CategoryService {
 
 	@Cacheable(value = "category", key = "#cId")
 	@Override
+	@Transactional(readOnly = true)
 	public String isExistCatgory(Long cId) {
 		boolean existsById = categoryRepository.existsById(cId);
 		return existsById ? "valid Category " : "not valid category";
 	}
 
 	@Override
-	@Cacheable(value = "allCategories", key = "'all'")
-	@Transactional()
+	@Cacheable(value = "allCategories", key = "#page + '-' + #sortBy")
+	@Transactional(readOnly = true)
 	public Page<Category> getAllCategories(int page, String sortBy) {
-		Pageable pageable = PageRequest.of(page, 10, Sort.by(sortBy).ascending()); // ← page=1, size=10
-		Page<Category> categories = categoryRepository.findAll(pageable);
-		return categories;
+		Pageable pageable = PageRequest.of(Math.max(page, 0), 10, Sort.by(sortBy).ascending());
+		return categoryRepository.findAll(pageable);
 	}
 }

@@ -49,9 +49,9 @@ public class TagController {
 	@DeleteMapping("/delete/{tag-id}")
 	@RateLimiter(name = "myRateLimiter", fallbackMethod = "tagsFallback")
 	@PreAuthorize("hasAuthority('TAG_DELETE')")
-	public String deleteTag(@PathVariable("tag-id") Long id) {
+	public ResponseEntity<?> deleteTag(@PathVariable("tag-id") Long id) {
 		tagService.deleteTag(id);
-		return "deleted successfully";
+		return ResponseEntity.ok("deleted successfully");
 	}
 
 	@GetMapping
