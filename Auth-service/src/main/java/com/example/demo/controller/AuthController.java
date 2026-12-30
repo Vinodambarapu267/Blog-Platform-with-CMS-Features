@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.demo.dto.AuthRequest;
 import com.example.demo.dto.LoginDto;
 import com.example.demo.entity.UserCredential;
+import com.example.demo.exception.UserCredentialInvalidException;
 import com.example.demo.exception.UserNotFoundException;
 import com.example.demo.repository.UserCredentialRepository;
 import com.example.demo.service.AuthService;
@@ -59,14 +60,13 @@ public class AuthController {
 	        try {
 	            String response = service.login(dto.getEmail(), dto.getPassword());
 	            return ResponseEntity.ok(response);
-	        } catch (BadCredentialsException e) {
+	        } catch (BadCredentialsException | UserCredentialInvalidException e) {
 	            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 	                    .body("Invalid email or password");
 	        } catch (UserNotFoundException e) {
 	            return ResponseEntity.status(HttpStatus.NOT_FOUND)
 	                    .body("User not found");
 	        } catch (Exception e) {
-	            e.printStackTrace();
 	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 	                    .body("An error occurred during login");
 	        }

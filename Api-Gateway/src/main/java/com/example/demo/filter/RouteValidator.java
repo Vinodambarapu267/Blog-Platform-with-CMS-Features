@@ -14,16 +14,18 @@ public class RouteValidator {
 
     private static final List<String> OPEN_GET_ENDPOINTS = List.of(
             "/api/v1/auth/**",
-            "/api/v1/search/**",
-            "/api/v1/users/createuser",
+            "/api/v1/users/findbyname/*",
             "/api/v1/users/*/posts",
+            "/api/v1/users",
             "/api/v1/posts",
+            "/api/v1/posts/paged",
             "/api/v1/posts/*",
             "/api/v1/categories/**",
             "/api/v1/tags/**",
-            "/api/v1/users/**",
             "/api/v1/comments/posts/*/comments",
-            "/api/v1/posts/findpostsbyuserid/*"
+            "/api/v1/comments/posts/*/comments/paged",
+            "/api/v1/posts/findpostsbyuserid/*",
+            "/api/v1/posts/findpostsbyuserid/*/paged"
     );
 
     private static final List<String> OPEN_POST_ENDPOINTS = List.of(

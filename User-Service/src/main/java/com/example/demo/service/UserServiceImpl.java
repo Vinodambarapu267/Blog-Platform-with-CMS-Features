@@ -10,17 +10,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.context.annotation.Bean;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.demo.dto.UserCreateRequest;
 import com.example.demo.dto.UserDto;
@@ -36,15 +32,19 @@ import com.example.demo.repository.UserRepository;
 import com.example.demo.utility.KafkaUserEvent;
 import com.example.demo.utility.UserStatus;
 
-import jakarta.transaction.Transactional;
-
 @Service
 public class UserServiceImpl implements UserService {
 
-	@Autowired
-	private UserRepository repository;
-	@Autowired
-	private KafkaUserProducer kafkaUserProducer;
+	private final UserRepository repository;
+	private final KafkaUserProducer kafkaUserProducer;
+	private final PasswordEncoder passwordEncoder;
+
+	public UserServiceImpl(UserRepository repository, KafkaUserProducer kafkaUserProducer,
+			PasswordEncoder passwordEncoder) {
+		this.repository = repository;
+		this.kafkaUserProducer = kafkaUserProducer;
+		this.passwordEncoder = passwordEncoder;
+	}
 
 	private Set<String> authorities(Authentication authentication) {
 		if (authentication == null) {
@@ -73,8 +73,8 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-	@Modifying
-
+	@Transactional
+	@CacheEvict(value = "users", allEntries = true)
 	public UserResponseDto createUser(UserCreateRequest user) {
 
 		Optional<User> existingUser = repository.findByUsername(user.getUsername());
@@ -88,7 +88,7 @@ public class UserServiceImpl implements UserService {
 		newUser.setBio(user.getBio());
 		newUser.setDisplayName(user.getDisplayName());
 		newUser.setUsername(user.getUsername());
-		newUser.setPassword(passwordEncoder().encode(user.getPassword()));
+		newUser.setPassword(passwordEncoder.encode(user.getPassword()));
 		Map<String, String> links = new HashMap<>();
 		if (user.getSocialLinks() != null) {
 			user.getSocialLinks().forEach((key, value) -> {
@@ -124,26 +124,25 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-	@Modifying
-	@CachePut(value = "users", key = "#authentication.name")
+	@Transactional
+	@CacheEvict(value = "users", allEntries = true)
 	public UserResponseDto updateUser(UserDto userDto, Authentication authentication) {
 		Long userId = resolveUserId(authentication.getName());
 		User existedUser = repository.findById(userId)
 				.orElseThrow(() -> new UserNotFoundException("User not found :" + userId));
 
-		existedUser.setUsername(userDto.getUsername());
-		existedUser.setDisplayName(userDto.getDisplayName());
-		existedUser.setBio(userDto.getBio());
-		existedUser.setSocialLinks(userDto.getSocialLinks());
-		existedUser.setEmail(userDto.getEmail());
 		if (userDto.getSocialLinks() != null) {
 			userDto.getSocialLinks().forEach((key, value) -> {
-				if (!value.startsWith("https://")) {
+				if (value == null || !value.startsWith("https://")) {
 					throw new URLIncorrectException("Enter the secure URl's");
 				}
 			});
-			existedUser.getSocialLinks().putAll(userDto.getSocialLinks());
+			existedUser.setSocialLinks(new HashMap<>(userDto.getSocialLinks()));
 		}
+		existedUser.setUsername(userDto.getUsername());
+		existedUser.setDisplayName(userDto.getDisplayName());
+		existedUser.setBio(userDto.getBio());
+		existedUser.setEmail(userDto.getEmail());
 		User updatedUser = repository.save(existedUser);
 		UserEvent event = new UserEvent();
 		event.setUserId(updatedUser.getUserId());
@@ -160,7 +159,7 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-	@Transactional
+	@Transactional(readOnly = true)
 	@Cacheable(value = "users", key = "#username")
 	public UserResponseDto findByUserName(String username) {
 		User user = repository.findByUsername(username).orElseThrow(() -> new UserNotFoundException("User not found"));
@@ -177,7 +176,8 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-	@CacheEvict(value = "users", key = "#username")
+	@Transactional
+	@CacheEvict(value = "users", allEntries = true)
 	public void deleteUser(String username) {
 		User user = repository.findByUsername(username)
 				.orElseThrow(() -> new UserNotFoundException("User not Found with this name : " + username));
@@ -189,9 +189,8 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-	@Modifying
 	@Transactional
-	@CachePut(value = "updateStatus", key = "#username + '-' + #status")
+	@CacheEvict(value = "users", allEntries = true)
 	public UserResponseDto updateStatus(String username, String status) {
 		User user = repository.findByUsername(username)
 				.orElseThrow(() -> new UserNotFoundException("User not Found with this name : " + username));
@@ -203,8 +202,7 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
-
-	@Transactional
+	@Transactional(readOnly = true)
 	@Cacheable(value = "users", key = "'all'")
 	public List<UserResponseDto> findAll() {
 		List<User> allWithDetails = repository.findAllWithDetails();
@@ -231,6 +229,7 @@ public class UserServiceImpl implements UserService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "users", key = "#userId")
 	public UserDto findById(Long userId) {
 		User user = repository.findById(userId)
@@ -251,7 +250,7 @@ public class UserServiceImpl implements UserService {
 
 	@Override
 	@Transactional
-	@Cacheable(value = "posts", key = "#authorId")
+	@CacheEvict(value = "users", allEntries = true)
 	public void addPost(Long authorId, PostEvent event) {
 		User user = repository.findById(authorId)
 				.orElseThrow(() -> new UserNotFoundException("User not Found with this ID : " + authorId));
@@ -277,10 +276,5 @@ public class UserServiceImpl implements UserService {
 		userEvent.setEventType(KafkaUserEvent.UPDATED.name());
 		kafkaUserProducer.publishUserUpdatedEvent(userEvent);
 
-	}
-
-	@Bean
-	PasswordEncoder passwordEncoder() {
-		return new BCryptPasswordEncoder();
 	}
 }

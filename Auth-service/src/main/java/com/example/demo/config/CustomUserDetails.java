@@ -1,25 +1,34 @@
 package com.example.demo.config;
 
 import java.util.Collection;
+import java.util.List;
 
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import com.example.demo.entity.UserCredential;
 
 public class CustomUserDetails implements UserDetails {
 
-    private String username;
-    private String password;
+    private final String username;
+    private final String password;
+    private final boolean active;
+    private final List<GrantedAuthority> authorities;
 
     public CustomUserDetails(UserCredential userCredential) {
         this.username = userCredential.getUsername();
         this.password = userCredential.getPassword();
+        this.active = userCredential.isActive();
+        String role = userCredential.getRole();
+        this.authorities = (role != null && !role.isBlank())
+                ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
+                : List.of();
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return null;
+        return authorities;
     }
 
     @Override
@@ -49,6 +58,6 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return active;
     }
 }

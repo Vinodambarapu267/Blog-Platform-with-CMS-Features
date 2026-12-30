@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -33,10 +34,10 @@ public class AuthConfig {
 
         http
             .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-            		.requestMatchers("//actutors/**").permitAll()
-            		.requestMatchers("/api/v1/auth/register",
-            		        "/api/v1/auth/login",
+            		.requestMatchers("/actuator/**").permitAll()
+            		.requestMatchers("/api/v1/auth/login",
             		        "/api/v1/auth/token",
             		        "/api/v1/auth/validate").permitAll()
                     .anyRequest().authenticated()

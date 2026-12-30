@@ -9,16 +9,14 @@ import io.jsonwebtoken.security.Keys;
 
 @Component
 public class JwtUtil {
-	public static String SECRET;
-	@Value("${jwt.secret.key}")
-	public void setSecret(String secret) {
-		SECRET = secret;
+	private final Key signingKey;
+
+	public JwtUtil(@Value("${jwt.secret.key}") String secret) {
+		byte[] keyBytes = Decoders.BASE64.decode(secret);
+		this.signingKey = Keys.hmacShaKeyFor(keyBytes);
 	}
-	private Key getSignKey() {
-		byte[] keyBytes = Decoders.BASE64.decode(SECRET);
-		return Keys.hmacShaKeyFor(keyBytes);
+
+	public void validateToken(final String token) {
+		Jwts.parserBuilder().setSigningKey(signingKey).build().parseClaimsJws(token);
 	}
-    public void validateToken(final String token) {
-        Jwts.parserBuilder().setSigningKey(getSignKey()).build().parseClaimsJws(token);
-    }
 }

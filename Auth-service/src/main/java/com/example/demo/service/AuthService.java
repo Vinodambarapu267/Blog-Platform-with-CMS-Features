@@ -1,7 +1,6 @@
 package com.example.demo.service;
 
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-@EnableMethodSecurity
 public class AuthService {
 
 	private final UserCredentialRepository repository;
@@ -38,11 +36,12 @@ public class AuthService {
 	public String login(String email, String password) {
 		UserCredential user = repository.findByEmail(email)
 				.orElseThrow(() -> new UserNotFoundException("User not found"));
+		if (!user.isActive()) {
+			throw new UserCredentialInvalidException("Account is disabled");
+		}
 		if (!passwordEncoder.matches(password, user.getPassword())) {
 			throw new UserCredentialInvalidException("Invalid password");
 		}
-		String token = jwtUtil.generateToken(user.getUsername(),user.getRole());
-
-		return token;
+		return jwtUtil.generateToken(user.getUsername(), user.getRole());
 	}
 }
