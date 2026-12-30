@@ -9,12 +9,18 @@ import com.example.demo.utility.KafkaEvent;
 
 @Component
 public class KafkaUserEventConsumer {
-	@Autowired
-	private PostService postService;
+	private final PostService postService;
 
-	@KafkaListener(topicPattern = "user-deleted", groupId = "user-service-group")
+	public KafkaUserEventConsumer(PostService postService) {
+		this.postService = postService;
+	}
+
+	@KafkaListener(topics = "user-deleted", groupId = "post-service-user-group")
 	public void handleUserEvent(UserEvent event) {
-		if (event.getEventType().equals(KafkaEvent.DELETED.name())) {
+		if (event == null || event.getUserId() == null || event.getEventType() == null) {
+			return;
+		}
+		if (KafkaEvent.DELETED.name().equals(event.getEventType())) {
 			postService.deleteAllPostByUserId(event.getUserId());
 		}
 	}

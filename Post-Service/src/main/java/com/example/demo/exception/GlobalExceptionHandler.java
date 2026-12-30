@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -16,24 +17,38 @@ import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 	@ExceptionHandler(PostAlreadyExistException.class)
-	public ResponseEntity<?> handlePostALreadyExistException(PostAlreadyExistException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_BAD_REQUEST,
+	public ResponseEntity<ErrorMessage> handlePostALreadyExistException(PostAlreadyExistException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.CONFLICT.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(errorMessage);
 	}
 
 	@ExceptionHandler(PostNotFoundException.class)
-	public ResponseEntity<?> handlePostNotException(PostNotFoundException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_BAD_REQUEST,
+	public ResponseEntity<ErrorMessage> handlePostNotException(PostNotFoundException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorMessage);
 	}
 
 	@ExceptionHandler(UserNotFoundException.class)
-	public ResponseEntity<?> handleUserNotException(UserNotFoundException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_BAD_REQUEST,
+	public ResponseEntity<ErrorMessage> handleUserNotException(UserNotFoundException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorMessage);
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ErrorMessage> handleAccessDenied(AccessDeniedException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.FORBIDDEN.value(),
+				exception.getMessage(), request.getDescription(false));
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorMessage);
+	}
+
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<ErrorMessage> handleIllegalArgument(IllegalArgumentException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.BAD_REQUEST.value(),
+				exception.getMessage(), request.getDescription(false));
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
 	}
 
 	@ExceptionHandler(io.github.resilience4j.ratelimiter.RequestNotPermitted.class)

@@ -4,6 +4,9 @@ import java.net.HttpURLConnection;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -120,5 +123,22 @@ public class PostController {
 		}
 		return ResponseEntity.ok(new ResponseMessage(HttpURLConnection.HTTP_CREATED, ResponseStatus.SUCCESS.name(),
 				"All  Posts retrived succcessfully", posts));
+	}
+
+	@GetMapping("/paged")
+	public Page<PostDto> findAllPostsPaged(
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		int safeSize = Math.min(Math.max(size, 1), 100);
+		return postService.findAllPost(PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+	}
+
+	@GetMapping("/findpostsbyuserid/{userId}/paged")
+	public Page<PostDto> findAllByAuthorIdPaged(
+			@PathVariable Long userId,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		int safeSize = Math.min(Math.max(size, 1), 100);
+		return postService.findAllByAuthorId(userId, PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
 	}
 }

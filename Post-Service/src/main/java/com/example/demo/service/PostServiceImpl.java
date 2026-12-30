@@ -5,11 +5,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -32,14 +32,18 @@ import com.example.demo.utility.PostStatus;
 
 @Service
 public class PostServiceImpl implements PostService {
-	@Autowired
-	private PostRepository postRepostiory;
-	@Autowired
-	private PostLikeRepository likeRepository;
-	@Autowired
-	private KafkaPostEventProducer eventProducer;
-	@Autowired
-	private UserFeignClient client;
+	private final PostRepository postRepostiory;
+	private final PostLikeRepository likeRepository;
+	private final KafkaPostEventProducer eventProducer;
+	private final UserFeignClient client;
+
+	public PostServiceImpl(PostRepository postRepostiory, PostLikeRepository likeRepository,
+			KafkaPostEventProducer eventProducer, UserFeignClient client) {
+		this.postRepostiory = postRepostiory;
+		this.likeRepository = likeRepository;
+		this.eventProducer = eventProducer;
+		this.client = client;
+	}
 
 	// ---------- security helpers ----------
 
@@ -77,6 +81,11 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
+	@Transactional
+	@Caching(evict = {
+		@CacheEvict(value = "allPosts", allEntries = true),
+		@CacheEvict(value = "AllPostsOfUser", allEntries = true)
+	})
 	public Post createPost(Post post, String username) {
 		Optional<Post> bySlug = postRepostiory.findBySlug(post.getSlug());
 		if (bySlug.isPresent()) {
@@ -84,10 +93,6 @@ public class PostServiceImpl implements PostService {
 		}
 
 		Long callerUserId = resolveUserId(username);
-
-		if (callerUserId == null || callerUserId == null) {
-			throw new UserNotFoundException("User Not found by this ID: " + callerUserId);
-		}
 
 		Post newPost = new Post();
 		newPost.setTitle(post.getTitle());
@@ -120,17 +125,23 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
+	@Transactional
 	@Caching(evict = {
       		@CacheEvict(value = "postById", key = "#postId"),
-		@CacheEvict(value = "allPosts", key = "'all'")
+		@CacheEvict(value = "allPosts", allEntries = true),
+		@CacheEvict(value = "AllPostsOfUser", allEntries = true)
 	})
 	public Post updatePost(Long postId, PostDto postDto, Authentication authentication) {
 		Post existedPost = postRepostiory.findById(postId)
 				.orElseThrow(() -> new PostNotFoundException("post not found by this post ID : " + postId));
 
 		Set<String> authorities = authorities(authentication);
-		boolean canUpdateOwn = has(authorities, "POST_UPDATE_OWN") && isOwner(existedPost, authentication);
-		Long callerUserId = resolveUserId(authentication.getName());
+		Long callerUserId = authentication != null && authentication.getName() != null
+				? resolveUserId(authentication.getName())
+				: null;
+		boolean canUpdateOwn = has(authorities, "POST_UPDATE_OWN")
+				&& callerUserId != null
+				&& callerUserId.equals(existedPost.getAuthorId());
 		if (!canUpdateOwn) {
 			throw new AccessDeniedException("You do not have permission to update this post");
 		}
@@ -168,7 +179,8 @@ public class PostServiceImpl implements PostService {
 	@Transactional
 	@Caching(evict = {
         	@CacheEvict(value = "postById", key = "#postId"),
-        	@CacheEvict(value = "allPosts", key = "'all'"),
+        	@CacheEvict(value = "allPosts", allEntries = true),
+        	@CacheEvict(value = "AllPostsOfUser", allEntries = true),
         	@CacheEvict(value = "postLikeCount", key = "#postId")
 	})
 	public String deletePost(Long postId, Authentication authentication) {
@@ -207,9 +219,11 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
+	@Transactional
 	@Caching(evict = {
         	@CacheEvict(value = "postById", key = "#postId"),
-        	@CacheEvict(value = "allPosts", key = "'all'")
+        	@CacheEvict(value = "allPosts", allEntries = true),
+        	@CacheEvict(value = "AllPostsOfUser", allEntries = true)
 	})
 	public String updatePostStatus(Long postId, String status, Authentication authentication) {
 		Post post = postRepostiory.findById(postId)
@@ -260,9 +274,12 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
+	@Transactional
 	@Caching(evict = { 
 		@CacheEvict(value = "postLikeCount", key = "#postId"),
-		@CacheEvict(value = "postById", key = "#postId") 
+		@CacheEvict(value = "postById", key = "#postId"),
+		@CacheEvict(value = "allPosts", allEntries = true),
+		@CacheEvict(value = "AllPostsOfUser", allEntries = true)
 	})
 	public Post addLike(Long postId, PostLike likes, Authentication authentication) {
 		Post post = postRepostiory.findById(postId)
@@ -273,7 +290,7 @@ public class PostServiceImpl implements PostService {
 		// don't trust userId from the request body — derive from the caller's identity
 		Long userId = resolveUserId(authentication.getName());
 
-		Optional<PostLike> existingLikeOpt = likeRepository.findByPostAndUserId(post, post.getAuthorId());
+		Optional<PostLike> existingLikeOpt = likeRepository.findByPostAndUserId(post, userId);
 
 		int currentLikes = post.getLikeCount() == null ? 0 : post.getLikeCount();
 		if (existingLikeOpt.isPresent()) {
@@ -298,6 +315,7 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "allPosts", key = "'all'")
 	public List<Post> findAllPost() {
 		List<Post> all = postRepostiory.findAll();
@@ -308,8 +326,15 @@ public class PostServiceImpl implements PostService {
 		return all;
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public Page<PostDto> findAllPost(Pageable pageable) {
+		return postRepostiory.findAll(pageable).map(this::toDto);
+	}
+
 	@Cacheable(value = "AllPostsOfUser", key = "#authorId")
 	@Override
+	@Transactional(readOnly = true)
 	public List<Post> findAllByAuthorId(Long authorId) {
 		List<Post> posts = postRepostiory.findAllByAuthorId(authorId);
 
@@ -321,32 +346,45 @@ public class PostServiceImpl implements PostService {
 	}
 
 	@Override
-	@Transactional
-	@Caching(evict = { 
-		@CacheEvict(value = "postById", key = "#postId"),
-		@CacheEvict(value = "postList", allEntries = true), 
-		@CacheEvict(value = "postLikeCount", key = "#postId") 
-	})
-	public void deleteAllPostByUserId(Long userId) {
-		postRepostiory.deleteAllByauthorId(userId);
-
+	@Transactional(readOnly = true)
+	public Page<PostDto> findAllByAuthorId(Long authorId, Pageable pageable) {
+		return postRepostiory.findAllByAuthorId(authorId, pageable).map(this::toDto);
 	}
 
 	@Override
+	@Transactional
+	@Caching(evict = { 
+		@CacheEvict(value = "postById", allEntries = true),
+		@CacheEvict(value = "allPosts", allEntries = true),
+		@CacheEvict(value = "AllPostsOfUser", key = "#userId"),
+		@CacheEvict(value = "postLikeCount", allEntries = true) 
+	})
+	public void deleteAllPostByUserId(Long userId) {
+		likeRepository.deleteByPostAuthorId(userId);
+		postRepostiory.deleteAllByauthorId(userId);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "postLikeCount", key = "#postId")
 	public int totalLikes(Long postId) {
 		Post post = postRepostiory.findById(postId)
 				.orElseThrow(() -> new PostNotFoundException("post not found by this post ID : " + postId));
 		Integer like_count = post.getLikeCount();
-		return like_count;
+		return like_count == null ? 0 : like_count;
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "postById", key = "#postId")
 	public PostDto findById(Long postId) {
 		Post post = postRepostiory.findById(postId)
 				.orElseThrow(() -> new PostNotFoundException("post not found by this post ID : " + postId));
 
+		return toDto(post);
+	}
+
+	private PostDto toDto(Post post) {
 		PostDto dto = new PostDto();
 		dto.setPostId(post.getPostId());
 		dto.setTitle(post.getTitle());

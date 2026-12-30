@@ -16,4 +16,8 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
 	@Modifying
 	@Query("DELETE FROM PostLike pl WHERE pl.post.postId = :postId")
 	void deleteByPostId(@Param("postId") Long postId);
+
+	@Modifying
+	@Query("DELETE FROM PostLike pl WHERE pl.post.authorId = :authorId")
+	void deleteByPostAuthorId(@Param("authorId") Long authorId);
 }

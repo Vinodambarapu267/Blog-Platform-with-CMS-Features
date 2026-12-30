@@ -15,13 +15,18 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "posts")
+@Table(name = "posts", indexes = {
+		@Index(name = "idx_posts_author_id", columnList = "authorId"),
+		@Index(name = "idx_posts_status_published", columnList = "status, publishedAt"),
+		@Index(name = "idx_posts_category_id", columnList = "categoryId")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
