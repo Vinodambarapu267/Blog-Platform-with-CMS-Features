@@ -4,6 +4,9 @@ import java.net.HttpURLConnection;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -96,5 +99,31 @@ public class CommentController {
 		}
 		return ResponseEntity.ok(new ResponseMessage(HttpURLConnection.HTTP_CREATED, ResponseStatus.SUCCESS.name(),
 				"All comments Retrived successfully", comments));
+	}
+
+	@GetMapping("/author/{authorId}")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<?> findCommentsByAuthor(@PathVariable Long authorId) {
+		List<Comment> comments = commentService.findByAuthorId(authorId);
+		return ResponseEntity.ok(new ResponseMessage(HttpURLConnection.HTTP_OK, ResponseStatus.SUCCESS.name(),
+				"Author comments retrieved successfully", comments));
+	}
+
+	@GetMapping("/paged")
+	@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN')")
+	public Page<Comment> findAllCommentsPaged(
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		int safeSize = Math.min(Math.max(size, 1), 100);
+		return commentService.findAllComments(PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+	}
+
+	@GetMapping("/posts/{postId}/comments/paged")
+	public Page<Comment> readCommentsPaged(
+			@PathVariable Long postId,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		int safeSize = Math.min(Math.max(size, 1), 100);
+		return commentService.readComments(postId, PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
 	}
 }

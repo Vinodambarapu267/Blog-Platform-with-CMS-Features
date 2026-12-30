@@ -5,13 +5,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.demo.dto.CommentDto;
 import com.example.demo.dto.UserDto;
@@ -25,16 +27,18 @@ import com.example.demo.repository.CommentRepository;
 import com.example.demo.utility.CommentStatus;
 import com.example.demo.utility.KafkaEvent;
 
-import jakarta.transaction.Transactional;
-
 @Service
 public class CommentServiceImpl implements CommentService {
-	@Autowired
-	private CommentRepository commentRepository;
-	@Autowired
-	private KafkaCommentProducer commentKafkaProducer;
-	@Autowired
-	private UserFeignClient client;
+	private final CommentRepository commentRepository;
+	private final KafkaCommentProducer commentKafkaProducer;
+	private final UserFeignClient client;
+
+	public CommentServiceImpl(CommentRepository commentRepository, KafkaCommentProducer commentKafkaProducer,
+			UserFeignClient client) {
+		this.commentRepository = commentRepository;
+		this.commentKafkaProducer = commentKafkaProducer;
+		this.client = client;
+	}
 
 	private Set<String> authorities(Authentication authentication) {
 		if (authentication == null)
@@ -68,6 +72,12 @@ public class CommentServiceImpl implements CommentService {
 	}
 
 	@Override
+	@Transactional
+	@Caching(evict = {
+		@CacheEvict(value = "allComments", key = "#postId"),
+		@CacheEvict(value = "AllComments", allEntries = true),
+		@CacheEvict(value = "commentsByAuthor", allEntries = true)
+	})
 	public Comment addComment(Long postId, CommentDto comment, String username) {
 		Long userId = resolveUserId(username);
 		Comment newComment = new Comment();
@@ -88,32 +98,36 @@ public class CommentServiceImpl implements CommentService {
 	}
 
 	@Override
-	@CachePut(value = "updateComment", key = "#id")
+	@Transactional
+	@Caching(evict = {
+		@CacheEvict(value = "allComments", allEntries = true),
+		@CacheEvict(value = "AllComments", allEntries = true),
+		@CacheEvict(value = "commentsByAuthor", allEntries = true)
+	})
 	public Comment updateComment(Long id, CommentDto commentDto, Authentication authentication) {
 		Comment existing = commentRepository.findById(id)
 				.orElseThrow(() -> new CommentNotFoundException("Comment not found : " + id));
 
 		Set<String> authorities = authorities(authentication);
+		boolean canUpdateAny = has(authorities, "COMMENT_UPDATE_ANY");
+		boolean owner = isOwner(existing, authentication);
 
-		// ownership check — only the comment's author can edit it
-		if (!isOwner(existing, authentication)) {
+		if (!canUpdateAny && !owner) {
 			throw new AccessDeniedException("You can only edit your own comments");
 		}
 
-		// 15-minute edit window
+		// 15-minute edit window applies to own-edits (not admin moderation edits)
 		Instant createdAt = existing.getCreatedAt();
-		if (createdAt != null && Instant.now().isAfter(createdAt.plusSeconds(15 * 60))) {
+		if (!canUpdateAny && createdAt != null && Instant.now().isAfter(createdAt.plusSeconds(15 * 60))) {
 			throw new AccessDeniedException("Edit window has expired (15 minutes)");
 		}
-		Comment updateComment = new Comment();
-		updateComment.setCommentId(id);
-		updateComment.setCreatedAt(Instant.now());
-		updateComment.setParentId(commentDto.getParentId());
-		updateComment.setAuthorId(commentDto.getAuthorId());
-		updateComment.setContent(commentDto.getContent());
-		updateComment.setPostId(existing.getPostId());
 
-		Comment save = commentRepository.save(updateComment);
+		if (commentDto.getParentId() != null) {
+			existing.setParentId(commentDto.getParentId());
+		}
+		existing.setContent(commentDto.getContent());
+
+		Comment save = commentRepository.save(existing);
 		CommentEvent event = new CommentEvent();
 		event.setCommentId(save.getCommentId());
 		event.setPostId(save.getPostId());
@@ -126,6 +140,7 @@ public class CommentServiceImpl implements CommentService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "allComments", key = "#postId")
 	public List<Comment> readComments(Long postId) {
 		List<Comment> allComments = commentRepository.findAllByPostId(postId);
@@ -137,7 +152,25 @@ public class CommentServiceImpl implements CommentService {
 	}
 
 	@Override
-	@CacheEvict(value = "deleteComment", key = "#id")
+	@Transactional(readOnly = true)
+	public Page<Comment> readComments(Long postId, Pageable pageable) {
+		return commentRepository.findAllByPostId(postId, pageable);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	@Cacheable(value = "commentsByAuthor", key = "#authorId")
+	public List<Comment> findByAuthorId(Long authorId) {
+		return commentRepository.findAllByAuthorIdOrderByCreatedAtDesc(authorId);
+	}
+
+	@Override
+	@Transactional
+	@Caching(evict = {
+		@CacheEvict(value = "allComments", allEntries = true),
+		@CacheEvict(value = "AllComments", allEntries = true),
+		@CacheEvict(value = "commentsByAuthor", allEntries = true)
+	})
 	public String deleteComment(Long id, Authentication authentication) {
 		Comment comment = commentRepository.findById(id)
 				.orElseThrow(() -> new CommentNotFoundException("comment Already deleted"));
@@ -156,14 +189,22 @@ public class CommentServiceImpl implements CommentService {
 
 	@Override
 	@Transactional
-	@CacheEvict(value = "deleteCommentByPostId", key = "#postId")
+	@Caching(evict = {
+		@CacheEvict(value = "allComments", key = "#postId"),
+		@CacheEvict(value = "AllComments", allEntries = true),
+		@CacheEvict(value = "commentsByAuthor", allEntries = true)
+	})
 	public void deleteAllCommentWhenThePostDeleted(Long postId) {
 		commentRepository.deleteByPostId(postId);
 	}
 
 	@Override
-	@CacheEvict(value = "allComments", key = "#id")
-	@CachePut(value = "updateCommentStatus", key = "#id")
+	@Transactional
+	@Caching(evict = {
+		@CacheEvict(value = "allComments", allEntries = true),
+		@CacheEvict(value = "AllComments", allEntries = true),
+		@CacheEvict(value = "commentsByAuthor", allEntries = true)
+	})
 	public Comment updateStatus(Long id, String status, Authentication authentication) {
 		Comment comment = commentRepository.findById(id)
 				.orElseThrow(() -> new CommentNotFoundException("Comment not found"));
@@ -181,6 +222,7 @@ public class CommentServiceImpl implements CommentService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	@Cacheable(value = "AllComments", key = "'all'")
 	public List<Comment> findAllComments() {
 		List<Comment> comments = commentRepository.findAll();
@@ -188,6 +230,12 @@ public class CommentServiceImpl implements CommentService {
 			throw new CommentNotFoundException("No comment ");
 		}
 		return comments;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Page<Comment> findAllComments(Pageable pageable) {
+		return commentRepository.findAll(pageable);
 	}
 
 	private CommentStatus updateCommentStatus(String status) {

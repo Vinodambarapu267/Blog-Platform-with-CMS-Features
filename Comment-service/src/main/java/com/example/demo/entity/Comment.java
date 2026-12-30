@@ -16,15 +16,18 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "comments")
+@Table(name = "comments", indexes = {
+		@Index(name = "idx_comments_post_created", columnList = "postId, created_at"),
+		@Index(name = "idx_comments_author_id", columnList = "authorId"),
+		@Index(name = "idx_comments_status", columnList = "status")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

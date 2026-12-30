@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -19,24 +19,38 @@ import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 	@ExceptionHandler(PostNotFoundException.class)
-	public ResponseEntity<?> handlePostNotFound(PostNotFoundException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_NOT_FOUND,
+	public ResponseEntity<ErrorMessage> handlePostNotFound(PostNotFoundException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorMessage);
 	}
 
 	@ExceptionHandler(CommentNotFoundException.class)
-	public ResponseEntity<?> handleCommentNotFound(CommentNotFoundException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_NOT_FOUND,
+	public ResponseEntity<ErrorMessage> handleCommentNotFound(CommentNotFoundException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorMessage);
 	}
 
 	@ExceptionHandler(UserNotFoundException.class)
-	public ResponseEntity<?> handleUserNotException(UserNotFoundException exception, WebRequest request) {
-		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpURLConnection.HTTP_BAD_REQUEST,
+	public ResponseEntity<ErrorMessage> handleUserNotException(UserNotFoundException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(),
 				exception.getMessage(), request.getDescription(false));
-		return ResponseEntity.ok(errorMessage);
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorMessage);
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ErrorMessage> handleAccessDenied(AccessDeniedException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.FORBIDDEN.value(),
+				exception.getMessage(), request.getDescription(false));
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorMessage);
+	}
+
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<ErrorMessage> handleIllegalArgument(IllegalArgumentException exception, WebRequest request) {
+		ErrorMessage errorMessage = new ErrorMessage(LocalDateTime.now(), HttpStatus.BAD_REQUEST.value(),
+				exception.getMessage(), request.getDescription(false));
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
 	}
 
 	@ExceptionHandler(io.github.resilience4j.ratelimiter.RequestNotPermitted.class)
@@ -46,25 +60,25 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(Exception.class)
-	public ResponseEntity<Map<String, Object>> handleException(Exception ex, ServerHttpRequest request) {
+	public ResponseEntity<Map<String, Object>> handleException(Exception ex, WebRequest request) {
 
 		Map<String, Object> body = new HashMap<>();
 		body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
 		body.put("error", "Internal Server Error");
 		body.put("message", ex.getMessage());
-		body.put("path", request.getURI().getPath());
+		body.put("path", request.getDescription(false));
 
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
 	}
 
 	@ExceptionHandler(RuntimeException.class)
-	public ResponseEntity<Map<String, Object>> handleRuntimeException(RuntimeException ex, ServerHttpRequest request) {
+	public ResponseEntity<Map<String, Object>> handleRuntimeException(RuntimeException ex, WebRequest request) {
 
 		Map<String, Object> body = new HashMap<>();
 		body.put("status", HttpStatus.BAD_REQUEST.value());
 		body.put("error", "Bad Request");
 		body.put("message", ex.getMessage());
-		body.put("path", request.getURI().getPath());
+		body.put("path", request.getDescription(false));
 
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
 	}
